@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alphabet 2048 (A 到 Z)</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #faf8ef;
+            color: #776e65;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+        h1 {
+            font-size: 48px;
+            margin: 0 0 10px 0;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 340px;
+            margin-bottom: 15px;
+        }
+        .score-box {
+            background: #bbada0;
+            padding: 10px 20px;
+            border-radius: 5px;
+            color: white;
+            font-weight: bold;
+            text-align: center;
+        }
+        .score-box span {
+            display: block;
+            font-size: 20px;
+        }
+        button {
+            background: #8f7a66;
+            color: white;
+            border: none;
+            padding: 12px 18px;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #9f8b77;
+        }
+        #board {
+            width: 340px;
+            height: 340px;
+            background-color: #bbada0;
+            border-radius: 10px;
+            padding: 10px;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 10px;
+            box-sizing: border-box;
+        }
+        .tile {
+            background-color: rgba(238, 228, 218, 0.35);
+            border-radius: 5px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 36px;
+            font-weight: bold;
+            transition: all 0.1s ease-in-out;
+        }
+        p {
+            margin-top: 15px;
+            font-size: 14px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>A to Z 2048</h1>
+    <div class="header">
+        <div class="score-box">分數 <span id="score">0</span></div>
+        <button onclick="startGame()">重新開始</button>
+    </div>
+
+    <div id="board"></div>
+
+    <p>使用 <b>方向鍵 (↑ ↓ ← →)</b> 移動方塊<br>A + A = B，一路合成到 <b>Z</b> 吧！</p>
+
+    <script>
+        const boardSize = 4;
+        let board = [];
+        let score = 0;
+
+        // 顏色設定：根據字母順序變化顏色
+        function getTileStyle(val) {
+            if (val === 0) return { bg: 'rgba(238, 228, 218, 0.35)', color: 'transparent' };
+            const hue = (val * 25) % 360; 
+            const lightness = Math.max(85 - val * 2, 40);
+            const textColor = lightness < 60 ? '#f9f6f2' : '#776e65';
+            return { bg: `hsl(${hue}, 70%, ${lightness}%)`, color: textColor };
+        }
+
+        // 將數字 (1~26) 轉換成字母 (A~Z)
+        function numToLetter(num) {
+            if (num === 0) return '';
+            if (num > 26) return 'Z+';
+            return String.fromCharCode(64 + num);
+        }
+
+        // 初始化遊戲
+        function startGame() {
+            board = Array.from({ length: boardSize }, () => Array(boardSize).fill(0));
+            score = 0;
+            updateScore();
+            addRandomTile();
+            addRandomTile();
+            drawBoard();
+        }
+
+        // 在空格隨機產生 A (1) 或 B (2)
+        function addRandomTile() {
+            let emptyTiles = [];
+            for (let r = 0; r < boardSize; r++) {
+                for (let c = 0; c < boardSize; c++) {
+                    if (board[r][c] === 0) emptyTiles.push({ r, c });
+                }
+            }
+            if (emptyTiles.length > 0) {
+                let randomSpot = emptyTiles[Math.floor(Math.random() * emptyTiles.length)];
+                // 90% 機率出現 A，10% 機率出現 B
+                board[randomSpot.r][randomSpot.c] = Math.random() < 0.9 ? 1 : 2;
+            }
+        }
+
+        // 繪製畫面
+        function drawBoard() {
+            const boardDiv = document.getElementById('board');
+            boardDiv.innerHTML = '';
+            for (let r = 0; r < boardSize; r++) {
+                for (let c = 0; c < boardSize; c++) {
+                    const tile = document.createElement('div');
+                    tile.className = 'tile';
+                    const val = board[r][c];
+                    const style = getTileStyle(val);
+                    tile.style.backgroundColor = style.bg;
+                    tile.style.color = style.color;
+                    tile.textContent = numToLetter(val);
+                    boardDiv.appendChild(tile);
+                }
+            }
+        }
+
+        function updateScore() {
+            document.getElementById('score').textContent = score;
+        }
+
+        // 單行向左滑動與合併邏輯
+        function slideRow(row) {
+            let arr = row.filter(val => val !== 0);
+            for (let i = 0; i < arr.length - 1; i++) {
+                if (arr[i] === arr[i + 1] && arr[i] < 26) {
+                    arr[i]++; // 字母升級 (例如 A+A -> B)
+                    score += arr[i] * 10;
+                    arr[i + 1] = 0;
+                    if (arr[i] === 26) {
+                        setTimeout(() => alert("太神啦！你成功合成出 Z 了！"), 100);
+                    }
+                }
+            }
+            arr = arr.filter(val => val !== 0);
+            while (arr.length < boardSize) {
+                arr.push(0);
+            }
+            return arr;
+        }
+
+        // 矩陣旋轉（方便處理上下左右四個方向）
+        function rotateBoard(matrix) {
+            return matrix[0].map((_, index) => matrix.map(row => row[index]).reverse());
+        }
+
+        // 處理移動
+        function move(direction) {
+            let oldBoard = JSON.stringify(board);
+
+            if (direction === 'LEFT') {
+                for (let r = 0; r < boardSize; r++) board[r] = slideRow(board[r]);
+            } else if (direction === 'RIGHT') {
+                for (let r = 0; r < boardSize; r++) board[r] = slideRow(board[r].reverse()).reverse();
+            } else if (direction === 'UP') {
+                board = rotateBoard(rotateBoard(rotateBoard(board)));
+                for (let r = 0; r < boardSize; r++) board[r] = slideRow(board[r]);
+                board = rotateBoard(board);
+            } else if (direction === 'DOWN') {
+                board = rotateBoard(board);
+                for (let r = 0; r < boardSize; r++) board[r] = slideRow(board[r]);
+                board = rotateBoard(rotateBoard(rotateBoard(board)));
+            }
+
+            if (oldBoard !== JSON.stringify(board)) {
+                addRandomTile();
+                updateScore();
+                drawBoard();
+                checkGameOver();
+            }
+        }
+
+        // 檢查遊戲是否結束
+        function checkGameOver() {
+            for (let r = 0; r < boardSize; r++) {
+                for (let c = 0; c < boardSize; c++) {
+                    if (board[r][c] === 0) return;
+                    if (c < boardSize - 1 && board[r][c] === board[r][c + 1]) return;
+                    if (r < boardSize - 1 && board[r][c] === board[r + 1][c]) return;
+                }
+            }
+            setTimeout(() => alert("遊戲結束！沒有步數可以移動了，最終分數：" + score), 100);
+        }
+
+        // 監聽鍵盤方向鍵
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                e.preventDefault();
+                if (e.key === 'ArrowLeft') move('LEFT');
+                if (e.key === 'ArrowRight') move('RIGHT');
+                if (e.key === 'ArrowUp') move('UP');
+                if (e.key === 'ArrowDown') move('DOWN');
+            }
+        });
+
+        startGame();
+    </script>
+</body>
+</html>
