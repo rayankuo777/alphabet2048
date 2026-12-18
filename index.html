@@ -15,6 +15,7 @@
             justify-content: center;
             height: 100vh;
             margin: 0;
+            user-select: none;
         }
         h1 {
             font-size: 48px;
@@ -63,6 +64,11 @@
             grid-template-rows: repeat(4, 1fr);
             gap: 10px;
             box-sizing: border-box;
+            cursor: grab;
+            touch-action: none;
+        }
+        #board:active {
+            cursor: grabbing;
         }
         .tile {
             background-color: rgba(238, 228, 218, 0.35);
@@ -91,31 +97,34 @@
 
     <div id="board"></div>
 
-    <p>使用 <b>方向鍵 (↑ ↓ ← →)</b> 移動方塊<br>A + A = B，一路合成到 <b>Z</b> 吧！</p>
+    <p>使用 <b>方向鍵 (↑ ↓ ← →)</b> 或 <b>滑鼠滑動</b> 移動方塊<br>A + A = B，一路合成到 <b>Z</b> 吧！</p>
 
     <script>
         const boardSize = 4;
         let board = [];
         let score = 0;
+        let isAnimating = false;
+        let queuedDirection = null;
+        let animationId = 0;
 
-        // 顏色設定：根據字母順序變化顏色
         function getTileStyle(val) {
             if (val === 0) return { bg: 'rgba(238, 228, 218, 0.35)', color: 'transparent' };
-            const hue = (val * 25) % 360; 
+            const hue = (val * 25) % 360;
             const lightness = Math.max(85 - val * 2, 40);
             const textColor = lightness < 60 ? '#f9f6f2' : '#776e65';
             return { bg: `hsl(${hue}, 70%, ${lightness}%)`, color: textColor };
         }
 
-        // 將數字 (1~26) 轉換成字母 (A~Z)
         function numToLetter(num) {
             if (num === 0) return '';
             if (num > 26) return 'Z+';
             return String.fromCharCode(64 + num);
         }
 
-        // 初始化遊戲
         function startGame() {
+            animationId++;
+            isAnimating = false;
+            queuedDirection = null;
             board = Array.from({ length: boardSize }, () => Array(boardSize).fill(0));
             score = 0;
             updateScore();
@@ -124,7 +133,6 @@
             drawBoard();
         }
 
-        // 在空格隨機產生 A (1) 或 B (2)
         function addRandomTile() {
             let emptyTiles = [];
             for (let r = 0; r < boardSize; r++) {
@@ -134,12 +142,10 @@
             }
             if (emptyTiles.length > 0) {
                 let randomSpot = emptyTiles[Math.floor(Math.random() * emptyTiles.length)];
-                // 90% 機率出現 A，10% 機率出現 B
                 board[randomSpot.r][randomSpot.c] = Math.random() < 0.9 ? 1 : 2;
             }
         }
 
-        // 繪製畫面
         function drawBoard() {
             const boardDiv = document.getElementById('board');
             boardDiv.innerHTML = '';
@@ -155,18 +161,40 @@
                     boardDiv.appendChild(tile);
                 }
             }
+
+        }
+
+        function animateTiles(movements, onComplete) {
+            const boardEl = document.getElementById('board');
+            const tiles = boardEl.querySelectorAll('.tile');
+
+            movements.forEach(movement => {
+                const source = tiles[movement.fromR * boardSize + movement.fromC];
+                const destination = tiles[movement.toR * boardSize + movement.toC];
+                const sourceRect = source.getBoundingClientRect();
+                const destinationRect = destination.getBoundingClientRect();
+
+                source.style.transition = 'transform 0.22s ease-out';
+                source.style.zIndex = '2';
+                void source.offsetWidth;
+                source.style.transform = `translate(
+                    ${destinationRect.left - sourceRect.left}px,
+                    ${destinationRect.top - sourceRect.top}px
+                )`;
+            });
+
+            setTimeout(onComplete, 220);
         }
 
         function updateScore() {
             document.getElementById('score').textContent = score;
         }
 
-        // 單行向左滑動與合併邏輯
         function slideRow(row) {
             let arr = row.filter(val => val !== 0);
             for (let i = 0; i < arr.length - 1; i++) {
                 if (arr[i] === arr[i + 1] && arr[i] < 26) {
-                    arr[i]++; // 字母升級 (例如 A+A -> B)
+                    arr[i]++;
                     score += arr[i] * 10;
                     arr[i + 1] = 0;
                     if (arr[i] === 26) {
@@ -181,38 +209,108 @@
             return arr;
         }
 
-        // 矩陣旋轉（方便處理上下左右四個方向）
         function rotateBoard(matrix) {
             return matrix[0].map((_, index) => matrix.map(row => row[index]).reverse());
         }
 
-        // 處理移動
-        function move(direction) {
-            let oldBoard = JSON.stringify(board);
+        function calculateMove(direction) {
+            const nextBoard = Array.from({ length: boardSize }, () => Array(boardSize).fill(0));
+            const movements = [];
+            let scoreGain = 0;
+            let mergedZ = false;
 
-            if (direction === 'LEFT') {
-                for (let r = 0; r < boardSize; r++) board[r] = slideRow(board[r]);
-            } else if (direction === 'RIGHT') {
-                for (let r = 0; r < boardSize; r++) board[r] = slideRow(board[r].reverse()).reverse();
-            } else if (direction === 'UP') {
-                board = rotateBoard(rotateBoard(rotateBoard(board)));
-                for (let r = 0; r < boardSize; r++) board[r] = slideRow(board[r]);
-                board = rotateBoard(board);
-            } else if (direction === 'DOWN') {
-                board = rotateBoard(board);
-                for (let r = 0; r < boardSize; r++) board[r] = slideRow(board[r]);
-                board = rotateBoard(rotateBoard(rotateBoard(board)));
+            function getCoordinates(line, index) {
+                if (direction === 'LEFT') return { r: line, c: index };
+                if (direction === 'RIGHT') return { r: line, c: boardSize - 1 - index };
+                if (direction === 'UP') return { r: index, c: line };
+                return { r: boardSize - 1 - index, c: line };
             }
 
-            if (oldBoard !== JSON.stringify(board)) {
+            for (let line = 0; line < boardSize; line++) {
+                const entries = [];
+                for (let index = 0; index < boardSize; index++) {
+                    const source = getCoordinates(line, index);
+                    if (board[source.r][source.c] !== 0) {
+                        entries.push({
+                            r: source.r,
+                            c: source.c,
+                            value: board[source.r][source.c]
+                        });
+                    }
+                }
+
+                let targetIndex = 0;
+                for (let i = 0; i < entries.length; i++) {
+                    const current = entries[i];
+                    const destination = getCoordinates(line, targetIndex);
+                    const next = entries[i + 1];
+
+                    if (next && current.value === next.value && current.value < 26) {
+                        const mergedValue = current.value + 1;
+                        nextBoard[destination.r][destination.c] = mergedValue;
+                        scoreGain += mergedValue * 10;
+                        mergedZ = mergedZ || mergedValue === 26;
+                        movements.push(
+                            { fromR: current.r, fromC: current.c, toR: destination.r, toC: destination.c },
+                            { fromR: next.r, fromC: next.c, toR: destination.r, toC: destination.c }
+                        );
+                        i++;
+                    } else {
+                        nextBoard[destination.r][destination.c] = current.value;
+                        movements.push(
+                            { fromR: current.r, fromC: current.c, toR: destination.r, toC: destination.c }
+                        );
+                    }
+                    targetIndex++;
+                }
+            }
+
+            const changed = JSON.stringify(board) !== JSON.stringify(nextBoard);
+            return {
+                changed,
+                nextBoard,
+                movements: movements.filter(movement =>
+                    movement.fromR !== movement.toR || movement.fromC !== movement.toC
+                ),
+                scoreGain,
+                mergedZ
+            };
+        }
+
+        function move(direction) {
+            if (isAnimating) {
+                queuedDirection = direction;
+                return;
+            }
+
+            const result = calculateMove(direction);
+            if (!result.changed) return;
+
+            isAnimating = true;
+            const currentAnimationId = ++animationId;
+            animateTiles(result.movements, () => {
+                if (currentAnimationId !== animationId) return;
+
+                board = result.nextBoard;
+                score += result.scoreGain;
                 addRandomTile();
                 updateScore();
                 drawBoard();
                 checkGameOver();
-            }
+                isAnimating = false;
+
+                if (queuedDirection) {
+                    const nextDirection = queuedDirection;
+                    queuedDirection = null;
+                    move(nextDirection);
+                }
+
+                if (result.mergedZ) {
+                    setTimeout(() => alert("太神啦！你成功合成出 Z 了！"), 100);
+                }
+            });
         }
 
-        // 檢查遊戲是否結束
         function checkGameOver() {
             for (let r = 0; r < boardSize; r++) {
                 for (let c = 0; c < boardSize; c++) {
@@ -234,6 +332,54 @@
                 if (e.key === 'ArrowDown') move('DOWN');
             }
         });
+
+        // 監聽滑鼠與手指滑動
+        const boardEl = document.getElementById('board');
+        let startX = 0;
+        let startY = 0;
+        let isMouseDown = false;
+        const minSwipeDistance = 25; // 滑動超過 25 像素才算有效移動
+
+        function handleSwipeEnd(endX, endY) {
+            const dx = endX - startX;
+            const dy = endY - startY;
+
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < minSwipeDistance) {
+                return;
+            }
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                move(dx > 0 ? 'RIGHT' : 'LEFT');
+            } else {
+                move(dy > 0 ? 'DOWN' : 'UP');
+            }
+        }
+
+        boardEl.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            isMouseDown = true;
+            startX = e.clientX;
+            startY = e.clientY;
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (!isMouseDown) return;
+            isMouseDown = false;
+            handleSwipeEnd(e.clientX, e.clientY);
+        });
+
+        boardEl.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+            }
+        }, { passive: true });
+
+        boardEl.addEventListener('touchend', (e) => {
+            if (e.changedTouches.length === 1) {
+                handleSwipeEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+            }
+        }, { passive: true });
 
         startGame();
     </script>
